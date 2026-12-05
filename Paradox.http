@@ -94,3 +94,50 @@ Content-Type: application/json
 {
   "answerText": "Jupiter"
 }
+
+### Host a Chess room (the host is the first player)
+POST {{baseUrl}}/api/table-games
+Content-Type: application/json
+
+{
+  "gameType": "Chess",
+  "username": "Alex"
+}
+
+### Join a Chess or Dreidel room with its PIN
+POST {{baseUrl}}/api/table-games/123456/players
+Content-Type: application/json
+
+{
+  "username": "Sam"
+}
+
+### Start a table game (include the host's X-Player-Id)
+POST {{baseUrl}}/api/table-games/123456/start
+X-Player-Id: replace-with-host-player-id
+
+### Move a Chess piece (include the player's X-Player-Id)
+POST {{baseUrl}}/api/table-games/123456/moves
+X-Player-Id: replace-with-player-id
+Content-Type: application/json
+
+{
+  "from": "e2",
+  "to": "e4"
+}
+
+### Spin Dreidel on your turn
+POST {{baseUrl}}/api/table-games/123456/spin
+X-Player-Id: replace-with-player-id
+
+### Read a table game snapshot (optionally include the player's X-Player-Id)
+GET {{baseUrl}}/api/table-games/123456
+X-Player-Id: replace-with-player-id
+
+### Leave a table game
+POST {{baseUrl}}/api/table-games/123456/leave
+Content-Type: application/json
+
+{
+  "playerId": "replace-with-player-id"
+}

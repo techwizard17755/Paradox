@@ -13,6 +13,7 @@ const themes = [
 let questions = [newQuestion()];
 let currentTheme = "violet";
 let savedQuizId = null;
+let selectedChessSquare = null;
 let pollingTimer = null;
 let currentRoom = null;
 let pollInProgress = false;
@@ -110,6 +111,9 @@ function routeFor(pathname = window.location.pathname) {
   if (path === "/" || path === "/join") return { page: "join" };
   if (path === "/create") return { page: "create" };
   if (path === "/my-games" || path === "/my-quizzes") return { page: "my-games" };
+  const tableGame = path.match(/^\/games\/(chess|dreidel)\/(\d{6})$/);
+  if (tableGame)
+    return { page: "table-game", gameType: tableGame[1] === "chess" ? "Chess" : "Dreidel", pin: tableGame[2] };
   const room = path.match(/^\/(host|play)\/(\d{6})$/);
   if (room) return { page: room[1], pin: room[2] };
   return { page: "not-found" };
@@ -147,6 +151,11 @@ function renderRoute() {
   if (route.page === "join") return renderJoin();
   if (route.page === "create") return renderBuilder();
   if (route.page === "my-games") return renderMyGames();
+  if (route.page === "table-game") {
+    const tablePlayer = readSession("paradox-table-player");
+    if (tablePlayer?.pin === route.pin && tablePlayer.gameType === route.gameType)
+      return startPolling("table", tablePlayer);
+  }
   if (route.page === "host") {
     const host = readSession("paradox-host");
     if (host?.pin === route.pin) return startPolling("host", host);
@@ -189,6 +198,7 @@ function renderJoin() {
           <button class="primary-btn" data-action="focus-pin">Enter a game PIN <span aria-hidden="true">→</span></button>
           <a class="secondary-btn" href="/create" data-page="create" data-app-link>Build a quiz ✦</a>
         </div>
+        <a class="home-games-hint" href="#table-games">Scroll down for Chess and Dreidel <span aria-hidden="true">↓</span></a>
         <div class="social-proof"><div class="avatar-stack"><span class="avatar">J</span><span class="avatar">M</span><span class="avatar">A</span></div><span>Better together, one question at a time</span></div>
       </div>
       <form class="join-card" data-form="pin">
@@ -200,6 +210,36 @@ function renderJoin() {
         <button class="primary-btn" type="submit">Let’s play <span aria-hidden="true">→</span></button>
         <div class="join-footnote"><span aria-hidden="true">✦</span> No account needed. Just a little friendly competition.</div>
       </form>
+    </section>
+    <section class="home-games" id="table-games" aria-labelledby="home-games-title">
+      <div class="home-games-heading">
+        <p class="eyebrow"><span class="eyebrow-mark">✦</span> More ways to play</p>
+        <h2 id="home-games-title">Bring your crew together.</h2>
+        <p>Host a room, share the PIN, and join in as a player.</p>
+      </div>
+      <div class="home-game-grid">
+        <article class="home-game-card chess-card">
+          <span class="home-game-icon" aria-hidden="true">♞</span>
+          <h3>Chess</h3>
+          <p>Challenge a friend to a classic two-player match.</p>
+          <form data-form="table-host" data-game-type="Chess">
+            <label class="field-label" for="chess-host-name">Your player name</label>
+            <input id="chess-host-name" class="text-field" name="username" maxlength="20" placeholder="e.g. Alex" autocomplete="nickname" required>
+            <button class="primary-btn" type="submit">Chess <span aria-hidden="true">→</span></button>
+          </form>
+        </article>
+        <article class="home-game-card dreidel-card">
+          <span class="home-game-icon" aria-hidden="true">ס</span>
+          <h3>Dreidel</h3>
+          <p>Gather up to 12 players for a lively game of dreidel.</p>
+          <form data-form="table-host" data-game-type="Dreidel">
+            <label class="field-label" for="dreidel-host-name">Your player name</label>
+            <input id="dreidel-host-name" class="text-field" name="username" maxlength="20" placeholder="e.g. Alex" autocomplete="nickname" required>
+            <button class="primary-btn" type="submit">Dreidel <span aria-hidden="true">→</span></button>
+          </form>
+        </article>
+      </div>
+      <p class="home-games-note">Both games are played online. Use the PIN field above to join a room.</p>
     </section>`;
 }
 
@@ -435,7 +475,7 @@ function drawQuestionCards() {
     </article>`).join("");
 }
 
-function renderUsername(pin) {
+function renderUsername(pin, gameType = "Quiz") {
   stopPolling();
   setTheme();
   setNav("join", "username");
@@ -443,8 +483,8 @@ function renderUsername(pin) {
     <div class="username-card join-card">
       <span class="card-kicker">PIN ${escapeHtml(pin)} is ready</span>
       <h2>What should we call you?</h2>
-      <p>Pick a name your friends will recognize on the scoreboard.</p>
-      <form data-form="username">
+      <p>${gameType === "Quiz" ? "Pick a name your friends will recognize on the scoreboard." : `You're joining a ${gameType} room. Pick a name your friends will recognize.`}</p>
+      <form data-form="username" data-game-type="${gameType}">
         <label class="field-label" for="username">Your nickname</label>
         <input id="username" class="text-field" name="username" maxlength="20" placeholder="e.g. Quiz Wizard" autocomplete="nickname" required>
         <button class="primary-btn" type="submit">Join the lobby <span aria-hidden="true">→</span></button>
@@ -697,6 +737,132 @@ function renderPlayer(snapshot, transition) {
     </section>`;
 }
 
+function renderChessBoard(snapshot) {
+  const whiteView = snapshot.myColor !== "Black";
+  const board = snapshot.board || [];
+  const symbols = {
+    K: "♔", Q: "♕", R: "♖", B: "♗", N: "♘", P: "♙",
+    k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟"
+  };
+  const lastSquares = (snapshot.lastMove || "").split("–");
+  const squares = [];
+  for (let index = 0; index < 64; index++) {
+    const row = whiteView ? Math.floor(index / 8) : 7 - Math.floor(index / 8);
+    const column = whiteView ? index % 8 : 7 - index % 8;
+    const piece = board[row]?.[column] || ".";
+    const square = `${String.fromCharCode(97 + column)}${8 - row}`;
+    const checkedKing = snapshot.isCheck && piece === (snapshot.turnColor === "White" ? "K" : "k");
+    const colorClass = (row + column) % 2 === 0 ? "chess-square-light" : "chess-square-dark";
+    const canSelect = snapshot.status === "Playing" && snapshot.isMyTurn;
+    squares.push(`<button type="button" class="chess-square ${colorClass} ${selectedChessSquare === square ? "chess-square-selected" : ""} ${lastSquares.includes(square) ? "chess-square-last-move" : ""} ${checkedKing ? "chess-square-check" : ""}" data-action="chess-square" data-square="${square}" data-piece="${piece}" aria-label="${square}${piece === "." ? "" : ` ${symbols[piece]}`}" ${canSelect ? "" : "disabled"}>${piece === "." ? "" : `<span class="chess-piece ${piece === piece.toUpperCase() ? "chess-piece-white" : "chess-piece-black"}">${symbols[piece]}</span>`}<span class="chess-coordinate">${square}</span></button>`);
+  }
+  return `<div class="chess-board" role="grid" aria-label="Chess board">${squares.join("")}</div>`;
+}
+
+function renderTableGame(snapshot, room) {
+  setTheme();
+  setNav("", "table-game");
+  const chess = snapshot.gameType === "Chess";
+  const title = chess ? "Chess" : "Dreidel";
+  const lobby = snapshot.status === "Lobby";
+  const finished = snapshot.status === "Finished";
+  const players = snapshot.players || [];
+  const isHost = snapshot.isHost;
+  const roster = players.map(player =>
+    `<div class="table-player-row">
+      <span class="table-player-name"><span class="roster-avatar">${escapeHtml(player.username.slice(0, 1).toUpperCase())}</span>${escapeHtml(player.username)}${player.isHost ? ` <small>HOST</small>` : ""}</span>
+      ${chess ? `<span class="chess-color-tag">${escapeHtml(player.color || "")}</span>` : `<span class="dreidel-token-count">🪙 ${player.tokens}</span>`}
+    </div>`).join("");
+  app.innerHTML = `
+    <section class="table-game-page">
+      <header class="table-game-header">
+        <div><p class="eyebrow"><span class="eyebrow-mark">✦</span> Online game · Playing as ${escapeHtml(room.username || "Player")}</p><h1>${title}</h1></div>
+        <div class="table-game-header-actions">
+          <div class="game-pin"><span>ROOM PIN</span><strong>${escapeHtml(snapshot.pin)}</strong></div>
+          <button class="quiet-btn" data-action="leave-table-game">Leave game</button>
+        </div>
+      </header>
+      ${lobby ? `
+        <div class="table-lobby-layout">
+          <section class="table-game-panel">
+            <span class="card-kicker">THE LOBBY · ${players.length} ${players.length === 1 ? "PLAYER" : "PLAYERS"}</span>
+            <h2>Room ${escapeHtml(snapshot.pin)} is ready.</h2>
+            <p>${isHost ? "You’re in as a player. Share the PIN with your friends, then start when they join." : "You’ve joined the room. Keep this page open while the host gets everyone ready."}</p>
+            <div class="table-player-list">${roster}</div>
+          </section>
+          <aside class="table-game-panel table-room-card">
+            <span class="card-kicker">SHARE WITH YOUR CREW</span>
+            <strong class="table-room-pin">${escapeHtml(snapshot.pin)}</strong>
+            <p>${chess ? "Chess is a head-to-head game." : "Dreidel supports up to 12 players."} Everyone joins with the PIN on the home page.</p>
+            <button class="secondary-btn" data-action="copy-table-invite">Copy game link</button>
+            ${isHost ? `<button class="primary-btn" data-action="start-table-game" ${players.length < 2 ? "disabled" : ""}>Start ${title} <span aria-hidden="true">→</span></button>` : ""}
+          </aside>
+        </div>
+      ` : finished ? `
+        <section class="table-game-panel table-game-finished">
+          <div class="game-finished-mark" aria-hidden="true">${snapshot.winner ? "♛" : "✦"}</div>
+          <p class="eyebrow">${snapshot.winner ? "GAME OVER" : "DRAW GAME"}</p>
+          <h2>${escapeHtml(snapshot.result || "The game has finished.")}</h2>
+          ${chess ? renderChessBoard(snapshot) : `<div class="dreidel-final-roster">${roster}</div>`}
+          <button class="primary-btn" data-action="leave-table-game">Back to Paradox</button>
+        </section>
+      ` : chess ? `
+        <div class="chess-layout">
+          <section class="table-game-panel chess-play-panel">
+            <div class="chess-turn-banner ${snapshot.isCheck ? "chess-check-banner" : ""}">
+              <span>${snapshot.isCheck ? "CHECK!" : `${escapeHtml(snapshot.turnColor)} to move`}</span>
+              <strong>${snapshot.isMyTurn ? "Your move" : "Waiting for your opponent"}</strong>
+            </div>
+            ${renderChessBoard(snapshot)}
+            <p class="chess-last-move">${snapshot.lastMove ? `Last move: ${escapeHtml(snapshot.lastMove)}` : "White moves first."}</p>
+          </section>
+          <aside class="table-game-panel chess-side-panel">
+            <span class="card-kicker">MATCH DETAILS</span>
+            <div class="table-player-list">${roster}</div>
+            <p class="chess-player-note">You are playing ${escapeHtml(snapshot.myColor || "Chess")}.</p>
+            <p class="table-rules-note">Standard Chess rules apply, including castling, en passant, and queen promotion. Checkmate, stalemate, threefold repetition, the fifty-move rule, and insufficient material are recognized.</p>
+          </aside>
+        </div>
+      ` : `
+        <div class="dreidel-layout">
+          <section class="table-game-panel dreidel-play-panel">
+            <span class="card-kicker">THE POT</span>
+            <div class="dreidel-pot" aria-live="polite"><span aria-hidden="true">🪙</span><strong>${snapshot.pot}</strong><small>${snapshot.pot === 1 ? "token" : "tokens"}</small></div>
+            <div class="dreidel-turn">
+              <p>${snapshot.isMyTurn ? "It’s your turn!" : `${escapeHtml(snapshot.currentTurnPlayer || "A player")} is spinning`}</p>
+              ${snapshot.lastSpin ? `<div class="dreidel-last-spin"><span class="dreidel-spin-icon" aria-hidden="true">ס</span><strong>${escapeHtml(snapshot.lastSpin)}</strong><small>${dreidelMeaning(snapshot.lastSpin)}</small></div>` : `<p class="table-rules-note">Spin the dreidel when it’s your turn. The result is random and the pot updates for everyone.</p>`}
+            </div>
+            <button class="primary-btn dreidel-spin-button" data-action="spin-dreidel" ${snapshot.isMyTurn ? "" : "disabled"}>${snapshot.isMyTurn ? "Spin the dreidel" : "Wait for your turn"} <span aria-hidden="true">↻</span></button>
+            <p class="dreidel-last-move">${snapshot.lastSpin ? `${escapeHtml(snapshot.lastSpinBy || "A player")} spun ${escapeHtml(snapshot.lastSpin)}.` : "Everyone puts one token in to start."}</p>
+          </section>
+          <aside class="table-game-panel dreidel-side-panel">
+            <span class="card-kicker">PLAYERS · ${players.length}</span>
+            <div class="table-player-list">${roster}</div>
+            <div class="dreidel-rules">
+              <strong>How to play</strong>
+              <span><b>נ Nun</b> — take nothing</span>
+              <span><b>ג Gimel</b> — take the whole pot</span>
+              <span><b>ה Hey</b> — take half the pot</span>
+              <span><b>ש Shin</b> — put one token in</span>
+            </div>
+          </aside>
+        </div>
+      `}
+    </section>`;
+
+  if (lobby || finished || !chess)
+    selectedChessSquare = null;
+}
+
+function dreidelMeaning(spin) {
+  return ({
+    Nun: "Take nothing",
+    Gimel: "Take the whole pot",
+    Hey: "Take half the pot",
+    Shin: "Put one token in"
+  })[spin] || "";
+}
+
 function secondsLeft(endTime) {
   return Math.max(0, Math.ceil((new Date(endTime).getTime() - Date.now()) / 1000));
 }
@@ -733,23 +899,35 @@ async function refreshRoom() {
     const headers = type === "host"
       ? { "X-Host-Key": room.hostKey }
       : { "X-Player-Id": room.playerId };
-    const snapshot = await api(`/api/games/${encodeURIComponent(room.pin)}`, { headers });
+    const snapshot = type === "table"
+      ? await api(`/api/table-games/${encodeURIComponent(room.pin)}`, { headers })
+      : await api(`/api/games/${encodeURIComponent(room.pin)}`, { headers });
+    if (type === "table") room.color = snapshot.myColor;
     const signature = snapshotSignature(snapshot);
     if (signature !== lastSnapshotSignature) {
-      const transition = snapshotTransition(previousRoomSnapshot, snapshot, type);
+      const transition = type === "table" ? null : snapshotTransition(previousRoomSnapshot, snapshot, type);
       previousRoomSnapshot = snapshot;
       lastSnapshotSignature = signature;
-      if (type === "host") renderHost(snapshot, transition);
+      if (type === "table") {
+        room.color = snapshot.myColor;
+        renderTableGame(snapshot, room);
+      }
+      else if (type === "host") renderHost(snapshot, transition);
       else renderPlayer(snapshot, transition);
     }
   } catch (error) {
-    if (error.status === 401 && type === "player") {
+    if (error.status === 401 && type === "table") {
+      sessionStorage.removeItem("paradox-table-player");
+      stopPolling();
+      navigateTo("/join", true);
+      notify("You are no longer in this game.");
+    } else if (error.status === 401 && type === "player") {
       sessionStorage.removeItem("paradox-player");
       stopPolling();
       navigateTo("/join", true);
       notify("You are no longer in this game.");
     } else if (error.status === 404) {
-      sessionStorage.removeItem(type === "host" ? "paradox-host" : "paradox-player");
+      sessionStorage.removeItem(type === "host" ? "paradox-host" : type === "table" ? "paradox-table-player" : "paradox-player");
       stopPolling();
       navigateTo("/join", true);
       notify("That game is no longer available.");
@@ -776,6 +954,10 @@ function restoreSession() {
   const player = readSession("paradox-player");
   if (route.page === "host" && host?.pin === route.pin) return startPolling("host", host);
   if (route.page === "play" && player?.pin === route.pin) return startPolling("player", player);
+  const tablePlayer = readSession("paradox-table-player");
+  if (route.page === "table-game" &&
+      tablePlayer?.pin === route.pin && tablePlayer.gameType === route.gameType)
+    return startPolling("table", tablePlayer);
   renderRoute();
 }
 
@@ -785,6 +967,14 @@ window.addEventListener("popstate", () => {
   if (player && (route.page !== "play" || route.pin !== player.pin)) {
     markPlayerDisconnected(player);
     sessionStorage.removeItem("paradox-player");
+    stopPolling();
+  }
+  const tablePlayer = readSession("paradox-table-player");
+  if (tablePlayer && (route.page !== "table-game" || route.pin !== tablePlayer.pin)) {
+    void post(`/api/table-games/${encodeURIComponent(tablePlayer.pin)}/leave`,
+      { playerId: tablePlayer.playerId }).catch(error =>
+      console.error("Could not leave the tabletop game.", error));
+    sessionStorage.removeItem("paradox-table-player");
     stopPolling();
   }
   renderRoute();
@@ -816,6 +1006,20 @@ document.addEventListener("click", async event => {
       sessionStorage.removeItem("paradox-player");
       stopPolling();
     }
+    const tablePlayer = readSession("paradox-table-player");
+    const sameTableRoom = appLink.pathname.toLowerCase() ===
+      `/games/${tablePlayer?.gameType?.toLowerCase()}/${tablePlayer?.pin}`.toLowerCase();
+    if (tablePlayer && !sameTableRoom) {
+      try {
+        await post(`/api/table-games/${encodeURIComponent(tablePlayer.pin)}/leave`,
+          { playerId: tablePlayer.playerId });
+      } catch (error) {
+        notify(error.message);
+        return;
+      }
+      sessionStorage.removeItem("paradox-table-player");
+      stopPolling();
+    }
     if (appLink.dataset.page === "create") resetBuilder();
     navigateTo(appLink.pathname);
     return;
@@ -827,6 +1031,98 @@ document.addEventListener("click", async event => {
 
   if (action === "focus-pin") {
     document.getElementById("game-pin")?.focus();
+    return;
+  }
+  if (action === "start-table-game") {
+    const room = readSession("paradox-table-player");
+    if (!room) return;
+    actionButton.disabled = true;
+    try {
+      await post(`/api/table-games/${encodeURIComponent(room.pin)}/start`, undefined,
+        { "X-Player-Id": room.playerId });
+      await refreshRoom();
+    } catch (error) {
+      actionButton.disabled = false;
+      notify(error.message);
+    }
+    return;
+  }
+  if (action === "spin-dreidel") {
+    const room = readSession("paradox-table-player");
+    if (!room) return;
+    actionButton.disabled = true;
+    try {
+      await post(`/api/table-games/${encodeURIComponent(room.pin)}/spin`, undefined,
+        { "X-Player-Id": room.playerId });
+      await refreshRoom();
+    } catch (error) {
+      actionButton.disabled = false;
+      notify(error.message);
+    }
+    return;
+  }
+  if (action === "chess-square") {
+    const room = readSession("paradox-table-player");
+    if (!room || actionButton.disabled) return;
+    const square = actionButton.dataset.square;
+    const piece = actionButton.dataset.piece;
+    const ownPiece = piece !== "." &&
+      (room.color === "Black" ? piece === piece.toLowerCase() : piece === piece.toUpperCase());
+    if (!selectedChessSquare || ownPiece) {
+      selectedChessSquare = ownPiece ? square : null;
+      document.querySelectorAll(".chess-square").forEach(button =>
+        button.classList.toggle("chess-square-selected", button.dataset.square === selectedChessSquare));
+      return;
+    }
+    const from = selectedChessSquare;
+    const fromSquare = document.querySelector(`[data-square="${from}"]`);
+    const promoting = fromSquare?.dataset.piece?.toLowerCase() === "p" &&
+      (square.endsWith("1") || square.endsWith("8"));
+    let promotion;
+    if (promoting) {
+      const choice = window.prompt("Promote your pawn to queen, rook, bishop, or knight (q/r/b/n):", "q");
+      promotion = ["q", "r", "b", "n"].includes(choice?.trim().toLowerCase())
+        ? choice.trim().toLowerCase()
+        : "q";
+    }
+    selectedChessSquare = null;
+    actionButton.disabled = true;
+    try {
+      await post(`/api/table-games/${encodeURIComponent(room.pin)}/moves`,
+        { from, to: square, promotion },
+        { "X-Player-Id": room.playerId });
+      await refreshRoom();
+    } catch (error) {
+      await refreshRoom();
+      notify(error.message);
+    }
+    return;
+  }
+  if (action === "copy-table-invite") {
+    try {
+      const link = `${window.location.origin}/join`;
+      await navigator.clipboard.writeText(link);
+      notify("Join link copied. Share it with the game PIN.");
+    } catch {
+      notify("Share the home page and game PIN with your friends.");
+    }
+    return;
+  }
+  if (action === "leave-table-game") {
+    const room = readSession("paradox-table-player");
+    if (room) {
+      try {
+        await post(`/api/table-games/${encodeURIComponent(room.pin)}/leave`,
+          { playerId: room.playerId });
+      } catch (error) {
+        notify(error.message);
+        return;
+      }
+    }
+    sessionStorage.removeItem("paradox-table-player");
+    selectedChessSquare = null;
+    stopPolling();
+    navigateTo("/join");
     return;
   }
   if (action === "copy-invite") {
@@ -1048,6 +1344,22 @@ async function startHostedGame(payload) {
   startPolling("host", room);
 }
 
+async function hostTableGame(gameType, username) {
+  const joined = await post("/api/table-games", { gameType, username });
+  sessionStorage.removeItem("paradox-player");
+  sessionStorage.removeItem("paradox-host");
+  const room = {
+    pin: joined.pin,
+    playerId: joined.playerId,
+    username: joined.username,
+    gameType: joined.gameType
+  };
+  sessionStorage.setItem("paradox-table-player", JSON.stringify(room));
+  selectedChessSquare = null;
+  setPath(`/games/${gameType.toLowerCase()}/${room.pin}`);
+  startPolling("table", room);
+}
+
 document.addEventListener("submit", async event => {
   const form = event.target.closest("form[data-form]");
   if (!form) return;
@@ -1059,8 +1371,34 @@ document.addEventListener("submit", async event => {
     try {
       const snapshot = await api(`/api/games/${encodeURIComponent(pin)}`);
       if (snapshot.status !== "Lobby") return notify("This game has already started. Ask your host for a new PIN.");
-      renderUsername(pin);
+      renderUsername(pin, "Quiz");
     } catch (error) {
+      if (error.status !== 404) {
+        notify(error.message);
+      } else {
+        try {
+          const tableGame = await api(`/api/table-games/${encodeURIComponent(pin)}`);
+          if (tableGame.status !== "Lobby")
+            return notify("This game has already started. Ask the host for another PIN.");
+          renderUsername(pin, tableGame.gameType);
+        } catch (tableError) {
+          notify(tableError.status === 404 ? error.message : tableError.message);
+        }
+      }
+    }
+    return;
+  }
+
+  if (form.dataset.form === "table-host") {
+    const button = form.querySelector('button[type="submit"]');
+    const gameType = form.dataset.gameType;
+    const username = new FormData(form).get("username")?.toString().trim();
+    if (!gameType || !username) return notify("Add your name before hosting a game.");
+    button.disabled = true;
+    try {
+      await hostTableGame(gameType, username);
+    } catch (error) {
+      button.disabled = false;
       notify(error.message);
     }
     return;
@@ -1074,12 +1412,27 @@ document.addEventListener("submit", async event => {
     const button = form.querySelector('button[type="submit"]');
     button.disabled = true;
     try {
-      const joined = await post(`/api/games/${encodeURIComponent(pin)}/players`, { username });
-      sessionStorage.removeItem("paradox-host");
-      const room = { pin: joined.pin, playerId: joined.playerId, username: joined.username };
-      sessionStorage.setItem("paradox-player", JSON.stringify(room));
-      setPath(`/play/${room.pin}`);
-      startPolling("player", room);
+      if (form.dataset.gameType === "Chess" || form.dataset.gameType === "Dreidel") {
+        const joined = await post(`/api/table-games/${encodeURIComponent(pin)}/players`, { username });
+        sessionStorage.removeItem("paradox-player");
+        sessionStorage.removeItem("paradox-host");
+        const room = {
+          pin: joined.pin,
+          playerId: joined.playerId,
+          username: joined.username,
+          gameType: joined.gameType
+        };
+        sessionStorage.setItem("paradox-table-player", JSON.stringify(room));
+        setPath(`/games/${joined.gameType.toLowerCase()}/${room.pin}`);
+        startPolling("table", room);
+      } else {
+        const joined = await post(`/api/games/${encodeURIComponent(pin)}/players`, { username });
+        sessionStorage.removeItem("paradox-host");
+        const room = { pin: joined.pin, playerId: joined.playerId, username: joined.username };
+        sessionStorage.setItem("paradox-player", JSON.stringify(room));
+        setPath(`/play/${room.pin}`);
+        startPolling("player", room);
+      }
     } catch (error) {
       button.disabled = false;
       notify(error.message);

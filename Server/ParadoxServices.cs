@@ -10,6 +10,7 @@ public static class ParadoxServices
         services.AddExceptionHandler(options => { });
         services.AddValidation();
         services.AddSingleton<IGameService, GameService>();
+        services.AddSingleton<ITableGameService, TableGameService>();
         return services;
     }
 
