@@ -170,6 +170,7 @@ h1, h2, h3 { font-family: "Space Grotesk", sans-serif; }
 .question-type-caption { max-width: 65%; color: var(--dim); font-size: 9px; line-height: 1.4; }
 .timer-select { height: 35px; border: 1px solid var(--line); border-radius: 9px; padding: 0 9px; color: #d7d1e1; background: #211b32; font-size: 11px; }
 .builder-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 17px; }
+.builder-action-buttons { display: flex; gap: 8px; margin-left: auto; }
 .builder-hint { color: var(--dim); font-size: 11px; }
 .question-subject-label { margin-top: 12px; }
 .question-subject-label span, .board-tile-extra span { color: var(--dim); font-size: 10px; font-weight: 500; }

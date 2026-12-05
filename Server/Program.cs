@@ -24,6 +24,8 @@ app.MapOpenApi();
 app.MapParadoxGameEndpoints();
 app.MapFallbackToFile("/create", "index.html");
 app.MapFallbackToFile("/join", "index.html");
+app.MapFallbackToFile("/my-games", "index.html");
+app.MapFallbackToFile("/my-quizzes", "index.html");
 app.MapFallbackToFile("/host/{pin}", "index.html");
 app.MapFallbackToFile("/play/{pin}", "index.html");
 app.Run();

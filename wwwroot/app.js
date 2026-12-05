@@ -1,6 +1,7 @@
 const app = document.getElementById("app");
 const toast = document.getElementById("toast");
 const answerLetters = ["A", "B", "C", "D"];
+const savedQuizzesKey = "paradox-local-quizzes";
 const themes = [
   { id: "violet", name: "Dream", color: "#a98bff" },
   { id: "ocean", name: "Ocean", color: "#66e4d1" },
@@ -11,6 +12,7 @@ const themes = [
 
 let questions = [newQuestion()];
 let currentTheme = "violet";
+let savedQuizId = null;
 let pollingTimer = null;
 let currentRoom = null;
 let pollInProgress = false;
@@ -107,6 +109,7 @@ function routeFor(pathname = window.location.pathname) {
   const path = pathname.replace(/\/+$/, "").toLowerCase() || "/";
   if (path === "/" || path === "/join") return { page: "join" };
   if (path === "/create") return { page: "create" };
+  if (path === "/my-games" || path === "/my-quizzes") return { page: "my-games" };
   const room = path.match(/^\/(host|play)\/(\d{6})$/);
   if (room) return { page: room[1], pin: room[2] };
   return { page: "not-found" };
@@ -135,6 +138,7 @@ function stopPolling() {
 function resetBuilder() {
   questions = [newQuestion()];
   currentTheme = "violet";
+  savedQuizId = null;
 }
 
 function renderRoute() {
@@ -142,6 +146,7 @@ function renderRoute() {
   const route = routeFor();
   if (route.page === "join") return renderJoin();
   if (route.page === "create") return renderBuilder();
+  if (route.page === "my-games") return renderMyGames();
   if (route.page === "host") {
     const host = readSession("paradox-host");
     if (host?.pin === route.pin) return startPolling("host", host);
@@ -198,22 +203,31 @@ function renderJoin() {
     </section>`;
 }
 
-function renderBuilder() {
+function renderBuilder(savedQuiz = null) {
   stopPolling();
+  if (savedQuiz) {
+    savedQuizId = savedQuiz.id;
+    currentTheme = themes.some(theme => theme.id === savedQuiz.theme) ? savedQuiz.theme : "violet";
+    questions = savedQuiz.questions.length
+      ? savedQuiz.questions.map(normalizeSavedQuestion)
+      : [newQuestion()];
+  } else {
+    savedQuizId = null;
+  }
   setTheme(currentTheme);
   setNav("create");
   app.innerHTML = `
     <div class="content-heading">
       <p class="eyebrow"><span class="eyebrow-mark">✦</span> Your quiz studio</p>
-      <h1>Build a quiz.</h1>
+      <h1>${savedQuiz ? "Edit your game." : "Build a quiz."}</h1>
       <p>Write questions, choose a look, and host a live game your friends can join with one PIN.</p>
     </div>
     <section class="builder-layout">
       <form class="builder-main" data-form="create">
         <label class="field-label" for="quiz-name">Give your quiz a name</label>
-        <input id="quiz-name" class="text-field" name="quizName" maxlength="80" placeholder="e.g. The Great Movie Mix-Up" required>
+        <input id="quiz-name" class="text-field" name="quizName" maxlength="80" value="${escapeHtml(savedQuiz?.quizName || "")}" placeholder="e.g. The Great Movie Mix-Up" required>
         <label class="field-label" for="quiz-description" style="margin-top:17px">Add a short introduction <span style="color:var(--dim);font-weight:500">(optional)</span></label>
-        <textarea id="quiz-description" class="text-field quiz-description" name="description" maxlength="280" placeholder="Set the scene before everyone plays…"></textarea>
+        <textarea id="quiz-description" class="text-field quiz-description" name="description" maxlength="280" placeholder="Set the scene before everyone plays…">${escapeHtml(savedQuiz?.description || "")}</textarea>
         <span class="field-label" style="margin-top:18px">Pick your quiz look</span>
         <div class="theme-options" role="radiogroup" aria-label="Quiz color theme">
           ${themes.map(theme => `
@@ -225,8 +239,12 @@ function renderBuilder() {
         <div id="question-list" class="question-list"></div>
         <div class="builder-actions">
           <button class="secondary-btn" type="button" data-action="add-question"><span aria-hidden="true">＋</span> Add a question</button>
-          <button class="primary-btn" type="submit">Host game <span aria-hidden="true">→</span></button>
+          <div class="builder-action-buttons">
+            <button class="secondary-btn" type="button" data-action="save-quiz">Save to My Games</button>
+            <button class="primary-btn" type="submit">Host game <span aria-hidden="true">→</span></button>
+          </div>
         </div>
+        <p class="save-note">${savedQuiz ? "Edit your game, then save to update it." : "Saved games stay in this browser on this device."}</p>
       </form>
       <aside class="builder-aside">
         <span class="card-kicker">Quick tips</span>
@@ -240,6 +258,99 @@ function renderBuilder() {
       </aside>
     </section>`;
   drawQuestionCards();
+}
+
+function normalizeSavedQuestion(question) {
+  const supportedTypes = ["MultipleChoice", "Survey", "TypeAnswer"];
+  const timeLimits = [10, 15, 20, 30, 45, 60];
+  return {
+    prompt: typeof question.prompt === "string" ? question.prompt : "",
+    type: supportedTypes.includes(question.type) ? question.type : "MultipleChoice",
+    options: Array.isArray(question.options) ? question.options : ["", ""],
+    correctOptionIndex: Number.isInteger(question.correctOptionIndex) ? question.correctOptionIndex : 0,
+    acceptedAnswers: Array.isArray(question.acceptedAnswers) && question.acceptedAnswers.length
+      ? question.acceptedAnswers
+      : [""],
+    answerPoints: Array.isArray(question.answerPoints) ? question.answerPoints : [10],
+    rarestAnswerScoring: Boolean(question.rarestAnswerScoring),
+    timeLimitSeconds: timeLimits.includes(question.timeLimitSeconds) ? question.timeLimitSeconds : 20
+  };
+}
+
+function readSavedQuizzes() {
+  let stored;
+  try {
+    stored = localStorage.getItem(savedQuizzesKey);
+  } catch {
+    throw new Error("Your browser blocked access to saved games.");
+  }
+  if (!stored) return [];
+
+  let quizzes;
+  try {
+    quizzes = JSON.parse(stored);
+  } catch {
+    throw new Error("Your saved games could not be read because their data is invalid.");
+  }
+  if (!Array.isArray(quizzes) ||
+      quizzes.some(quiz => !quiz || typeof quiz.id !== "string" ||
+        typeof quiz.quizName !== "string" || !Array.isArray(quiz.questions) ||
+        quiz.questions.some(question => !question || typeof question !== "object"))) {
+    throw new Error("Your saved games have an unsupported format.");
+  }
+  return quizzes;
+}
+
+function writeSavedQuizzes(quizzes) {
+  try {
+    localStorage.setItem(savedQuizzesKey, JSON.stringify(quizzes));
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "QuotaExceededError")
+      throw new Error("This browser is out of storage space. Remove unused site data and try again.");
+    throw new Error("Your browser could not save this game.");
+  }
+}
+
+function renderMyGames() {
+  stopPolling();
+  setTheme();
+  setNav("my-games");
+  app.innerHTML = `
+    <div class="content-heading library-header">
+      <div>
+        <p class="eyebrow"><span class="eyebrow-mark">✦</span> Your quiz studio</p>
+        <h1>Your games.</h1>
+        <p>Saved quizzes are ready to edit or host again. They stay in this browser on this device.</p>
+      </div>
+      <a class="primary-btn" href="/create" data-page="create" data-app-link>Create a game <span aria-hidden="true">→</span></a>
+    </div>
+    <div id="quiz-library" class="library-grid"></div>`;
+
+  const grid = document.getElementById("quiz-library");
+  try {
+    const quizzes = readSavedQuizzes().sort((left, right) =>
+      Date.parse(right.updatedAt || "") - Date.parse(left.updatedAt || ""));
+    grid.innerHTML = quizzes.length
+      ? quizzes.map(quiz => {
+        const theme = themes.find(candidate => candidate.id === quiz.theme) || themes[0];
+        return `<article class="library-card">
+          <div class="library-card-accent" style="--card-accent:${theme.color}"></div>
+          <div class="library-card-content">
+            <h2>${escapeHtml(quiz.quizName)}</h2>
+            <p>${escapeHtml(quiz.description || "A quiz, ready for game night.")}</p>
+            <div class="library-card-meta"><span>${quiz.questions.length} questions</span><span>${theme.name} theme</span></div>
+            <div class="library-card-actions">
+              <button class="primary-btn" data-action="host-saved" data-id="${escapeHtml(quiz.id)}">Host</button>
+              <button class="secondary-btn" data-action="edit-saved" data-id="${escapeHtml(quiz.id)}">Edit</button>
+              <button class="quiet-btn" data-action="delete-saved" data-id="${escapeHtml(quiz.id)}">Delete</button>
+            </div>
+          </div>
+        </article>`;
+      }).join("")
+      : `<div class="library-empty">Your game shelf is empty. Create a quiz and choose <strong>Save to My Games</strong> to keep it here.</div>`;
+  } catch (error) {
+    grid.innerHTML = `<div class="library-empty">${escapeHtml(error.message)}</div>`;
+  }
 }
 
 function syncQuestionsFromForm() {
@@ -727,6 +838,42 @@ document.addEventListener("click", async event => {
     }
     return;
   }
+  if (action === "save-quiz") {
+    const form = app.querySelector('form[data-form="create"]');
+    if (!form?.reportValidity()) return;
+    actionButton.disabled = true;
+    try {
+      saveCurrentQuiz(form);
+      app.querySelector(".save-note").textContent = "Saved in My Games on this device.";
+      notify("Game saved to My Games.");
+    } catch (error) {
+      notify(error.message);
+    } finally {
+      actionButton.disabled = false;
+    }
+    return;
+  }
+  if (action === "host-saved" || action === "edit-saved" || action === "delete-saved") {
+    try {
+      const quiz = readSavedQuizzes().find(item => item.id === actionButton.dataset.id);
+      if (!quiz) throw new Error("That saved game could not be found.");
+      if (action === "edit-saved") {
+        setPath("/create");
+        renderBuilder(quiz);
+      } else if (action === "host-saved") {
+        actionButton.disabled = true;
+        await hostSavedQuiz(quiz);
+      } else if (confirm(`Delete "${quiz.quizName}" from My Games?`)) {
+        writeSavedQuizzes(readSavedQuizzes().filter(item => item.id !== quiz.id));
+        renderMyGames();
+        notify("Game deleted from My Games.");
+      }
+    } catch (error) {
+      actionButton.disabled = false;
+      notify(error.message);
+    }
+    return;
+  }
   if (action === "add-question") {
     syncQuestionsFromForm();
     if (questions.length >= 60) return notify("A quiz can have up to 60 questions.");
@@ -849,15 +996,50 @@ document.addEventListener("change", event => {
   }
 });
 
-async function hostQuiz(form) {
+function quizPayload(form) {
   syncQuestionsFromForm();
   const data = new FormData(form);
-  const payload = {
-    quizName: data.get("quizName").toString().trim(),
-    description: data.get("description").toString().trim(),
+  return {
+    quizName: String(data.get("quizName") || "").trim(),
+    description: String(data.get("description") || "").trim(),
     theme: data.get("theme")?.toString() || currentTheme,
-    questions
+    questions: questions.map(normalizeSavedQuestion)
   };
+}
+
+function saveCurrentQuiz(form) {
+  const payload = quizPayload(form);
+  const quizzes = readSavedQuizzes();
+  const existing = quizzes.find(quiz => quiz.id === savedQuizId);
+  if (!existing && quizzes.length >= 100)
+    throw new Error("My Games can contain up to 100 saved quizzes.");
+  const now = new Date().toISOString();
+  const quiz = {
+    id: savedQuizId || crypto.randomUUID(),
+    ...payload,
+    createdAt: existing?.createdAt || now,
+    updatedAt: now
+  };
+  writeSavedQuizzes([quiz, ...quizzes.filter(item => item.id !== quiz.id)]);
+  savedQuizId = quiz.id;
+  return quiz;
+}
+
+async function hostSavedQuiz(quiz) {
+  const payload = {
+    quizName: quiz.quizName,
+    description: quiz.description || "",
+    theme: quiz.theme,
+    questions: quiz.questions.map(normalizeSavedQuestion)
+  };
+  await startHostedGame(payload);
+}
+
+async function hostQuiz(form) {
+  await startHostedGame(quizPayload(form));
+}
+
+async function startHostedGame(payload) {
   const created = await post("/api/games", payload);
   sessionStorage.removeItem("paradox-player");
   const room = { pin: created.pin, hostKey: created.hostKey };

@@ -14,7 +14,7 @@ Open the local address printed by the server, usually `http://localhost:10000`.
 
 ## Play
 
-1. Select **Create**, add a quiz title and questions, then choose **Host game**.
+1. Select **Create**, add a quiz title and questions, then choose **Host game**. Use **Save to My Games** to keep a quiz in this browser for later.
 2. Share the six-digit PIN with players.
 3. Players enter the PIN and choose a nickname.
 4. Start the quiz, review answers and scores, then advance through the questions.
@@ -22,6 +22,7 @@ Open the local address printed by the server, usually `http://localhost:10000`.
 Questions support multiple choice, surveys, and typed answers. Typed answers can use Rarest Answer Wins scoring, with custom points assigned to accepted answers. Player scores use speed-based points by default.
 
 Hosts can remove players from the game. Players are removed when they leave, or after a short reconnect grace period if they close their tab.
+Saved games are stored in the browser and are available on the same device and browser.
 
 ## Deploy
 
