@@ -2757,3 +2757,126 @@ body.v2-mode[data-page="table-game"] .dreidel-token-count {
     height: 230px;
   }
 }
+
+body.v2-mode[data-page="table-game"] .table-3d-stage {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: clamp(360px, 52vw, 600px);
+  min-height: 320px;
+  overflow: hidden;
+  border: 1px solid rgba(186, 211, 221, .17);
+  border-radius: 20px;
+  background:
+    radial-gradient(ellipse at 50% 30%, rgba(84, 125, 137, .2), transparent 56%),
+    linear-gradient(155deg, #162332, #0b121d 78%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 18px 36px rgba(0, 0, 0, .28);
+}
+
+body.v2-mode[data-page="table-game"] .dreidel-3d-stage {
+  height: clamp(330px, 40vw, 450px);
+  background:
+    radial-gradient(ellipse at 50% 44%, rgba(176, 128, 62, .17), transparent 52%),
+    linear-gradient(155deg, #1d2735, #0b111c 78%);
+}
+
+body.v2-mode[data-page="table-game"] .table-3d-stage canvas {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  touch-action: none;
+}
+
+body.v2-mode[data-page="table-game"] .table-3d-loading {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #d3e2ec;
+  font-size: 13px;
+  letter-spacing: .03em;
+  pointer-events: none;
+}
+
+body.v2-mode[data-page="table-game"] .table-3d-fallback[hidden],
+body.v2-mode[data-page="table-game"] .table-3d-error[hidden] {
+  display: none;
+}
+
+body.v2-mode[data-page="table-game"] .table-3d-fallback {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  color: #e4edf5;
+  text-align: center;
+  background: #101923;
+}
+
+body.v2-mode[data-page="table-game"] .table-3d-fallback .chess-table-scene {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  perspective: none;
+}
+
+body.v2-mode[data-page="table-game"] .table-3d-fallback .chess-table-scene::before {
+  display: none;
+}
+
+body.v2-mode[data-page="table-game"] .table-3d-fallback .chess-board-frame {
+  width: min(100%, 520px);
+  transform: none;
+}
+
+body.v2-mode[data-page="table-game"] .table-3d-fallback .chess-board-frame:hover {
+  transform: none;
+}
+
+body.v2-mode[data-page="table-game"] .table-3d-error {
+  position: absolute;
+  z-index: 3;
+  right: 12px;
+  bottom: 42px;
+  left: 12px;
+  margin: 0;
+  color: #ffe4a0;
+  font-size: 11px;
+  text-align: center;
+  pointer-events: none;
+}
+
+body.v2-mode[data-page="table-game"] .table-3d-hint {
+  position: absolute;
+  z-index: 2;
+  right: 14px;
+  bottom: 12px;
+  left: 14px;
+  color: rgba(215, 229, 239, .68);
+  font-size: 10px;
+  text-align: center;
+  pointer-events: none;
+}
+
+body.v2-mode[data-page="table-game"] .table-3d-failed .table-3d-hint {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  body.v2-mode[data-page="table-game"] .table-3d-stage {
+    height: clamp(330px, 88vw, 500px);
+  }
+
+  body.v2-mode[data-page="table-game"] .dreidel-3d-stage {
+    height: 340px;
+  }
+}

@@ -4,9 +4,11 @@ Paradox is a browser-based live quiz app. Hosts create and run quizzes; players 
 
 ## Run locally
 
-Install the .NET 10 SDK, then run:
+Install the .NET 10 SDK and Node.js 22, then build the local 3D renderer and start the app:
 
 ```powershell
+npm.cmd ci
+npm.cmd run build:table-games-3d
 dotnet run --project Server\Paradox.Server.csproj
 ```
 

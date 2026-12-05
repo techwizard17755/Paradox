@@ -18,6 +18,11 @@ let pollingTimer = null;
 let currentRoom = null;
 let pollInProgress = false;
 let dreidelSpinInProgress = false;
+let chessMoveInProgress = false;
+let activeTableScene = null;
+let tableSceneImport = null;
+let tableSceneGeneration = 0;
+let currentTableSnapshot = null;
 let lastSnapshotSignature = null;
 let previousRoomSnapshot = null;
 let toastTimer = null;
@@ -136,6 +141,9 @@ function stopPolling() {
   pollingTimer = null;
   currentRoom = null;
   pollInProgress = false;
+  clearActiveTableScene();
+  currentTableSnapshot = null;
+  selectedChessSquare = null;
   lastSnapshotSignature = null;
   previousRoomSnapshot = null;
 }
@@ -762,7 +770,103 @@ function renderChessBoard(snapshot) {
   return `<div class="chess-table-scene"><div class="chess-board-frame"><div class="chess-board" role="grid" aria-label="Three-dimensional Chess board">${squares.join("")}</div></div></div>`;
 }
 
+function renderChessStage(snapshot) {
+  return `<div class="table-3d-stage chess-3d-stage" data-table-3d-scene="chess">
+    <div class="table-3d-loading" role="status">Preparing the chess table…</div>
+    <div class="table-3d-fallback" hidden>${renderChessBoard(snapshot)}</div>
+    <p class="table-3d-error" role="status" hidden></p>
+    <span class="table-3d-hint">Drag to orbit · Scroll to zoom · Click a piece, then a square</span>
+  </div>`;
+}
+
+function clearActiveTableScene() {
+  tableSceneGeneration++;
+  activeTableScene?.dispose();
+  activeTableScene = null;
+}
+
+async function mountTableScene(stage, snapshot, previousSnapshot) {
+  const generation = tableSceneGeneration;
+  const loading = stage.querySelector(".table-3d-loading");
+  const fallback = stage.querySelector(".table-3d-fallback");
+  const errorMessage = stage.querySelector(".table-3d-error");
+  try {
+    tableSceneImport ||= import("./table-games-3d.bundle.js?v=webgl-2");
+    const sceneModule = await tableSceneImport;
+    if (generation !== tableSceneGeneration || !stage.isConnected) return;
+    activeTableScene = snapshot.gameType === "Chess"
+      ? sceneModule.mountChessScene(
+        stage,
+        snapshot,
+        previousSnapshot,
+        (square, piece) => { void handleChessSquare(square, piece); })
+      : sceneModule.mountDreidelScene(stage, snapshot);
+    loading?.remove();
+  } catch (error) {
+    if (generation !== tableSceneGeneration || !stage.isConnected) return;
+    console.error("Could not start the 3D table scene.", error);
+    tableSceneImport = null;
+    loading?.remove();
+    fallback.hidden = false;
+    errorMessage.textContent = snapshot.gameType === "Chess"
+      ? "The 3D board is unavailable. Use the playable board below."
+      : "The 3D table is unavailable on this device. You can still play.";
+    errorMessage.hidden = false;
+    stage.classList.add("table-3d-failed");
+    if (snapshot.gameType === "Chess") {
+      fallback.querySelectorAll("[data-action='chess-square']").forEach(button => {
+        button.disabled = snapshot.status !== "Playing" || !snapshot.isMyTurn;
+      });
+    }
+  }
+}
+
+async function handleChessSquare(square, piece) {
+  const room = readSession("paradox-table-player");
+  if (!room || chessMoveInProgress) return;
+  const ownPiece = piece !== "." &&
+    (room.color === "Black" ? piece === piece.toLowerCase() : piece === piece.toUpperCase());
+  if (!selectedChessSquare || ownPiece) {
+    selectedChessSquare = ownPiece ? square : null;
+    activeTableScene?.selectSquare(selectedChessSquare);
+    document.querySelectorAll(".chess-square").forEach(button =>
+      button.classList.toggle("chess-square-selected", button.dataset.square === selectedChessSquare));
+    return;
+  }
+  const from = selectedChessSquare;
+  const fromSquare = document.querySelector(`[data-square="${from}"]`);
+  const promoting = fromSquare?.dataset.piece?.toLowerCase() === "p" &&
+    (square.endsWith("1") || square.endsWith("8"));
+  let promotion;
+  if (promoting) {
+    const choice = window.prompt("Promote your pawn to queen, rook, bishop, or knight (q/r/b/n):", "q");
+    promotion = ["q", "r", "b", "n"].includes(choice?.trim().toLowerCase())
+      ? choice.trim().toLowerCase()
+      : "q";
+  }
+  selectedChessSquare = null;
+  activeTableScene?.selectSquare(null);
+  chessMoveInProgress = true;
+  activeTableScene?.setInteractive(false);
+  try {
+    await post(`/api/table-games/${encodeURIComponent(room.pin)}/moves`,
+      { from, to: square, promotion },
+      { "X-Player-Id": room.playerId });
+  } catch (error) {
+    notify(error.message);
+  } finally {
+    chessMoveInProgress = false;
+    activeTableScene?.setInteractive(
+      currentTableSnapshot?.status === "Playing" && currentTableSnapshot?.isMyTurn);
+  }
+  await refreshRoom();
+}
+
 function renderTableGame(snapshot, room) {
+  const previousSnapshot = currentTableSnapshot?.pin === snapshot.pin ? currentTableSnapshot : null;
+  clearActiveTableScene();
+  currentTableSnapshot = snapshot;
+  document.body.classList.add("v2-mode");
   setTheme();
   setNav("", "table-game");
   const chess = snapshot.gameType === "Chess";
@@ -806,7 +910,7 @@ function renderTableGame(snapshot, room) {
           <div class="game-finished-mark" aria-hidden="true">${snapshot.winner ? "♛" : "✦"}</div>
           <p class="eyebrow">${snapshot.winner ? "GAME OVER" : "DRAW GAME"}</p>
           <h2>${escapeHtml(snapshot.result || "The game has finished.")}</h2>
-          ${chess ? renderChessBoard(snapshot) : `<div class="dreidel-final-roster">${roster}</div>`}
+          ${chess ? renderChessStage(snapshot) : `<div class="dreidel-final-roster">${roster}</div>`}
           <button class="primary-btn" data-action="leave-table-game">Back to Paradox</button>
         </section>
       ` : chess ? `
@@ -816,7 +920,7 @@ function renderTableGame(snapshot, room) {
               <span>${snapshot.isCheck ? "CHECK!" : `${escapeHtml(snapshot.turnColor)} to move`}</span>
               <strong>${snapshot.isMyTurn ? "Your move" : "Waiting for your opponent"}</strong>
             </div>
-            ${renderChessBoard(snapshot)}
+            ${renderChessStage(snapshot)}
             <p class="chess-last-move">${snapshot.lastMove ? `Last move: ${escapeHtml(snapshot.lastMove)}` : "White moves first."}</p>
           </section>
           <aside class="table-game-panel chess-side-panel">
@@ -830,20 +934,11 @@ function renderTableGame(snapshot, room) {
         <div class="dreidel-layout">
           <section class="table-game-panel dreidel-play-panel">
             <span class="card-kicker">THE POT</span>
-            <div class="dreidel-arena" aria-label="Three-dimensional dreidel game table">
-              <span class="dreidel-table-light" aria-hidden="true"></span>
-              <span class="dreidel-ground-shadow" aria-hidden="true"></span>
-              <div class="dreidel-model" aria-hidden="true">
-                <span class="dreidel-finial"></span>
-                <span class="dreidel-handle"></span>
-                <span class="dreidel-face dreidel-face-front">נ</span>
-                <span class="dreidel-face dreidel-face-right">ג</span>
-                <span class="dreidel-face dreidel-face-back">ה</span>
-                <span class="dreidel-face dreidel-face-left">ש</span>
-                <span class="dreidel-face dreidel-face-top">✦</span>
-                <span class="dreidel-point"></span>
-              </div>
-              <span class="dreidel-arena-caption">THE POT IS IN PLAY</span>
+            <div class="table-3d-stage dreidel-3d-stage" data-table-3d-scene="dreidel" aria-label="Three-dimensional dreidel game table">
+              <div class="table-3d-loading" role="status">Preparing the dreidel table…</div>
+              <div class="table-3d-fallback" hidden>3D is unavailable on this device.</div>
+              <p class="table-3d-error" role="status" hidden></p>
+              <span class="table-3d-hint">Drag to orbit · Scroll to zoom</span>
             </div>
             <div class="dreidel-pot" aria-live="polite">
               <span class="dreidel-coin-stack" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
@@ -871,6 +966,9 @@ function renderTableGame(snapshot, room) {
         </div>
       `}
     </section>`;
+
+  const stage = app.querySelector("[data-table-3d-scene]");
+  if (stage) void mountTableScene(stage, snapshot, previousSnapshot);
 
   if (lobby || finished || !chess)
     selectedChessSquare = null;
@@ -1071,10 +1169,10 @@ document.addEventListener("click", async event => {
   }
   if (action === "spin-dreidel") {
     const room = readSession("paradox-table-player");
-    if (!room) return;
+    if (!room || dreidelSpinInProgress) return;
     actionButton.disabled = true;
     dreidelSpinInProgress = true;
-    app.querySelector(".dreidel-model")?.classList.add("dreidel-spinning");
+    activeTableScene?.spin();
     try {
       await Promise.all([
         post(`/api/table-games/${encodeURIComponent(room.pin)}/spin`, undefined,
@@ -1093,40 +1191,8 @@ document.addEventListener("click", async event => {
     return;
   }
   if (action === "chess-square") {
-    const room = readSession("paradox-table-player");
-    if (!room || actionButton.disabled) return;
-    const square = actionButton.dataset.square;
-    const piece = actionButton.dataset.piece;
-    const ownPiece = piece !== "." &&
-      (room.color === "Black" ? piece === piece.toLowerCase() : piece === piece.toUpperCase());
-    if (!selectedChessSquare || ownPiece) {
-      selectedChessSquare = ownPiece ? square : null;
-      document.querySelectorAll(".chess-square").forEach(button =>
-        button.classList.toggle("chess-square-selected", button.dataset.square === selectedChessSquare));
-      return;
-    }
-    const from = selectedChessSquare;
-    const fromSquare = document.querySelector(`[data-square="${from}"]`);
-    const promoting = fromSquare?.dataset.piece?.toLowerCase() === "p" &&
-      (square.endsWith("1") || square.endsWith("8"));
-    let promotion;
-    if (promoting) {
-      const choice = window.prompt("Promote your pawn to queen, rook, bishop, or knight (q/r/b/n):", "q");
-      promotion = ["q", "r", "b", "n"].includes(choice?.trim().toLowerCase())
-        ? choice.trim().toLowerCase()
-        : "q";
-    }
-    selectedChessSquare = null;
-    actionButton.disabled = true;
-    try {
-      await post(`/api/table-games/${encodeURIComponent(room.pin)}/moves`,
-        { from, to: square, promotion },
-        { "X-Player-Id": room.playerId });
-      await refreshRoom();
-    } catch (error) {
-      await refreshRoom();
-      notify(error.message);
-    }
+    if (actionButton.disabled || chessMoveInProgress) return;
+    await handleChessSquare(actionButton.dataset.square, actionButton.dataset.piece);
     return;
   }
   if (action === "copy-table-invite") {

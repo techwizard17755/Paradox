@@ -1,0 +1,11 @@
+{
+  "name": "paradox-table-games",
+  "private": true,
+  "scripts": {
+    "build:table-games-3d": "esbuild wwwroot/table-games-3d.js --bundle --format=esm --minify --target=es2022 --outfile=wwwroot/table-games-3d.bundle.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "three": "0.187.0"
+  }
+}
