@@ -2307,17 +2307,6 @@ body[data-page]:not([data-page="join"]) select:focus-visible {
 .host-player-kick:hover { background: rgba(255,118,94,.18); }
 .host-player-kick:disabled { opacity: .55; cursor: wait; }
 
-.host-skip-turn {
-  display: grid;
-  gap: 8px;
-  margin-top: 9px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-}
-
-.host-skip-turn > span { color: var(--muted); font-size: 10px; }
-.host-skip-turn > span strong { color: var(--lime); }
-.host-skip-turn .secondary-btn { min-height: 34px; padding: 7px 10px; font-size: 10px; }
 .game-leave-btn { min-height: 40px; padding: 8px 11px; font-size: 10px; white-space: nowrap; }
 
 @media (max-width: 600px) {

@@ -2,10 +2,6 @@
 **/obj/
 .vs/
 .git/
-**/data/
-*.db
-*.db-shm
-*.db-wal
 .env
 .env.*
 !.env.example

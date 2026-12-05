@@ -10,7 +10,6 @@ RUN dotnet publish Server/Paradox.Server.csproj \
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 ENV ASPNETCORE_HTTP_PORTS=10000
-ENV PARADOX_DATA_DIR=/var/data
 EXPOSE 10000
 COPY --from=build /app/publish .
 USER $APP_UID
