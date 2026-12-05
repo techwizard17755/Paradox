@@ -2313,3 +2313,447 @@ body.v2-mode[data-page="table-game"] .dreidel-final-roster {
     font-size: 7px;
   }
 }
+
+body.v2-mode[data-page="table-game"] .chess-play-panel {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 20%, rgba(245, 194, 110, .1), transparent 49%),
+    linear-gradient(150deg, rgba(20, 35, 54, .97), rgba(7, 17, 30, .98));
+}
+
+body.v2-mode[data-page="table-game"] .chess-table-scene {
+  position: relative;
+  isolation: isolate;
+  width: min(100%, 790px);
+  margin: 0 auto;
+  padding: clamp(11px, 2.2vw, 22px) clamp(6px, 1.4vw, 14px) 25px;
+  perspective: 1250px;
+}
+
+body.v2-mode[data-page="table-game"] .chess-table-scene::before {
+  position: absolute;
+  z-index: -1;
+  inset: 3% 5% 7%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(65, 195, 190, .19), rgba(30, 75, 96, .08) 48%, transparent 72%);
+  filter: blur(18px);
+  content: "";
+}
+
+body.v2-mode[data-page="table-game"] .chess-board-frame {
+  position: relative;
+  padding: clamp(6px, 1.1vw, 11px);
+  border: 1px solid rgba(255, 222, 164, .75);
+  border-radius: 17px;
+  background:
+    linear-gradient(135deg, rgba(255, 236, 190, .52), transparent 14% 82%, rgba(0, 0, 0, .38)),
+    repeating-linear-gradient(3deg, #67432e 0 4px, #845a3b 5px 8px, #4a3024 9px 10px);
+  box-shadow:
+    0 30px 35px rgba(0, 0, 0, .46),
+    0 8px 0 #38261f,
+    0 13px 0 #211d22,
+    inset 0 2px 2px rgba(255, 244, 213, .5),
+    inset 0 -7px 12px rgba(13, 11, 17, .55);
+  transform: rotateX(8deg) rotateY(-1deg);
+  transform-style: preserve-3d;
+  transition: transform .45s cubic-bezier(.2, .8, .2, 1), box-shadow .45s ease;
+}
+
+body.v2-mode[data-page="table-game"] .chess-board-frame:hover {
+  box-shadow:
+    0 38px 48px rgba(0, 0, 0, .5),
+    0 8px 0 #38261f,
+    0 13px 0 #211d22,
+    inset 0 2px 2px rgba(255, 244, 213, .5),
+    inset 0 -7px 12px rgba(13, 11, 17, .55);
+  transform: rotateX(4deg) rotateY(0);
+}
+
+body.v2-mode[data-page="table-game"] .chess-board {
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid rgba(255, 232, 183, .6);
+  border-radius: 5px;
+  background: #152431;
+  box-shadow:
+    0 2px 0 rgba(255, 255, 255, .18),
+    inset 0 0 0 2px rgba(13, 22, 31, .75),
+    0 0 30px rgba(18, 30, 37, .55);
+  transform-style: preserve-3d;
+}
+
+body.v2-mode[data-page="table-game"] .chess-square {
+  transform: translateZ(0);
+  transition: filter .16s ease, transform .2s ease, box-shadow .2s ease;
+}
+
+body.v2-mode[data-page="table-game"] .chess-square-light {
+  background:
+    linear-gradient(145deg, rgba(255, 243, 212, .2), transparent 53%),
+    repeating-linear-gradient(8deg, #e8c994 0 3px, #d8b27b 4px 7px, #c99f66 8px 9px);
+}
+
+body.v2-mode[data-page="table-game"] .chess-square-dark {
+  background:
+    linear-gradient(145deg, rgba(186, 239, 222, .13), transparent 55%),
+    repeating-linear-gradient(8deg, #315866 0 3px, #274957 4px 7px, #203e4d 8px 9px);
+}
+
+body.v2-mode[data-page="table-game"] .chess-square:not(:disabled):hover {
+  z-index: 2;
+  filter: brightness(1.27);
+  transform: translateZ(7px) scale(1.025);
+}
+
+body.v2-mode[data-page="table-game"] .chess-square-selected {
+  z-index: 2;
+  box-shadow: inset 0 0 0 3px #f7e28e, inset 0 0 24px rgba(255, 221, 100, .55);
+}
+
+body.v2-mode[data-page="table-game"] .chess-square-last-move {
+  box-shadow: inset 0 0 0 999px rgba(255, 220, 102, .21), inset 0 0 18px rgba(255, 231, 153, .38);
+}
+
+body.v2-mode[data-page="table-game"] .chess-square-check {
+  background:
+    radial-gradient(circle, rgba(255, 173, 132, .93), rgba(180, 51, 74, .89)),
+    #a9394d;
+  box-shadow: inset 0 0 22px rgba(255, 91, 94, .72);
+}
+
+body.v2-mode[data-page="table-game"] .chess-piece {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 88%;
+  height: 91%;
+  font-size: clamp(27px, 6.7vw, 65px);
+  line-height: 1;
+  transform: translateZ(13px);
+  transform-style: preserve-3d;
+  user-select: none;
+  filter: drop-shadow(0 8px 5px rgba(0, 0, 0, .52));
+}
+
+body.v2-mode[data-page="table-game"] .chess-piece::before,
+body.v2-mode[data-page="table-game"] .chess-piece::after {
+  position: absolute;
+  z-index: -1;
+  content: "";
+  pointer-events: none;
+}
+
+body.v2-mode[data-page="table-game"] .chess-piece::before {
+  right: 15%;
+  bottom: 3%;
+  left: 15%;
+  height: 21%;
+  border: 1px solid rgba(255, 238, 195, .72);
+  border-radius: 50%;
+  background: linear-gradient(180deg, #fff1c8, #bd8f51 42%, #76512f 76%, #352a27);
+  box-shadow: 0 3px 0 #35251e, 0 5px 8px rgba(0, 0, 0, .52), inset 0 2px 3px #fff3d4;
+  transform: translateZ(4px);
+}
+
+body.v2-mode[data-page="table-game"] .chess-piece::after {
+  right: 34%;
+  bottom: 16%;
+  left: 34%;
+  height: 30%;
+  border-radius: 45% 45% 28% 28%;
+  background: linear-gradient(90deg, #76502f, #f8e5bb 35%, #ae814b 75%, #543923);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, .4);
+  transform: translateZ(2px);
+}
+
+body.v2-mode[data-page="table-game"] .chess-piece-glyph {
+  position: relative;
+  z-index: 1;
+  font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", sans-serif;
+}
+
+body.v2-mode[data-page="table-game"] .chess-piece-white .chess-piece-glyph {
+  color: #fff6db;
+  text-shadow:
+    0 1px 0 #fff,
+    0 2px 0 #e7d0a6,
+    0 4px 0 #96734a,
+    0 7px 5px rgba(15, 21, 28, .75),
+    0 0 10px rgba(255, 236, 186, .38);
+}
+
+body.v2-mode[data-page="table-game"] .chess-piece-black .chess-piece-glyph {
+  color: #243746;
+  text-shadow:
+    0 1px 0 #92a4a8,
+    0 2px 0 #51666b,
+    0 4px 0 #101e28,
+    0 7px 5px rgba(0, 0, 0, .78),
+    0 0 9px rgba(132, 218, 210, .16);
+}
+
+body.v2-mode[data-page="table-game"] .chess-square-piece-arrival .chess-piece {
+  animation: chess-piece-arrive .42s cubic-bezier(.16, .86, .28, 1.25) both;
+}
+
+@keyframes chess-piece-arrive {
+  0% { opacity: .3; transform: translate3d(0, -26px, 45px) scale(1.13); }
+  100% { opacity: 1; transform: translateZ(13px) scale(1); }
+}
+
+body.v2-mode[data-page="table-game"] .dreidel-play-panel {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 15%, rgba(127, 95, 231, .17), transparent 47%),
+    linear-gradient(150deg, rgba(21, 31, 57, .98), rgba(7, 15, 30, .98));
+}
+
+body.v2-mode[data-page="table-game"] .dreidel-arena {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: clamp(220px, 31vw, 300px);
+  margin: 3px 0 7px;
+  overflow: hidden;
+  border: 1px solid rgba(183, 166, 255, .17);
+  border-radius: 23px;
+  background:
+    radial-gradient(ellipse at 50% 47%, rgba(255, 211, 128, .15), transparent 34%),
+    radial-gradient(ellipse at 50% 100%, rgba(98, 79, 162, .42), transparent 64%),
+    linear-gradient(155deg, #15243b, #0c1527 72%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .08),
+    inset 0 -28px 50px rgba(4, 8, 20, .58),
+    0 15px 34px rgba(0, 0, 0, .23);
+  perspective: 950px;
+}
+
+body.v2-mode[data-page="table-game"] .dreidel-arena::before {
+  position: absolute;
+  right: -15%;
+  bottom: -72%;
+  left: -15%;
+  height: 100%;
+  border: 1px solid rgba(220, 204, 255, .1);
+  border-radius: 50%;
+  background:
+    repeating-radial-gradient(ellipse at 50% 8%, transparent 0 21px, rgba(185, 164, 255, .055) 22px 23px),
+    linear-gradient(180deg, rgba(101, 81, 160, .22), rgba(10, 15, 31, .8));
+  content: "";
+  transform: rotateX(66deg);
+}
+
+body.v2-mode[data-page="table-game"] .dreidel-table-light {
+  position: absolute;
+  top: 8%;
+  left: 50%;
+  width: 160px;
+  height: 130px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(255, 220, 154, .27), rgba(172, 136, 255, .1) 39%, transparent 72%);
+  filter: blur(13px);
+  transform: translateX(-50%);
+}
+
+body.v2-mode[data-page="table-game"] .dreidel-ground-shadow {
+  position: absolute;
+  z-index: 1;
+  bottom: 24%;
+  left: 50%;
+  width: 116px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, .64);
+  filter: blur(9px);
+  transform: translateX(-50%) rotateX(52deg);
+}
+
+body.v2-mode[data-page="table-game"] .dreidel-model {
+  position: relative;
+  z-index: 2;
+  width: 78px;
+  height: 135px;
+  transform: rotateX(-18deg) rotateY(27deg);
+  transform-style: preserve-3d;
+  animation: dreidel-hover 4.5s ease-in-out infinite;
+  filter: drop-shadow(0 14px 14px rgba(0, 0, 0, .45));
+}
+
+@keyframes dreidel-hover {
+  0%, 100% { transform: translateY(1px) rotateX(-18deg) rotateY(25deg); }
+  50% { transform: translateY(-7px) rotateX(-15deg) rotateY(37deg); }
+}
+
+body.v2-mode[data-page="table-game"] .dreidel-face {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 72px;
+  border: 1px solid rgba(255, 237, 177, .86);
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, .25), transparent 42%),
+    linear-gradient(135deg, #dba84f, #946027 48%, #563b30);
+  color: #fff2ca;
+  font: 700 35px "DM Sans", sans-serif;
+  text-shadow: 0 2px 0 #704924, 0 5px 7px rgba(21, 13, 19, .65);
+  box-shadow: inset 0 0 16px rgba(255, 226, 151, .35), inset 0 -8px 12px rgba(49, 29, 23, .42);
+  backface-visibility: hidden;
+}
+
+body.v2-mode[data-page="table-game"] .dreidel-face-front { transform: translateZ(38px); }
+body.v2-mode[data-page="table-game"] .dreidel-face-right { transform: rotateY(90deg) translateZ(38px); }
+body.v2-mode[data-page="table-game"] .dreidel-face-back { transform: rotateY(180deg) translateZ(38px); }
+body.v2-mode[data-page="table-game"] .dreidel-face-left { transform: rotateY(-90deg) translateZ(38px); }
+
+body.v2-mode[data-page="table-game"] .dreidel-face-top {
+  height: 76px;
+  background: linear-gradient(135deg, #f7d888, #a77734 72%, #674626);
+  transform: rotateX(90deg) translateZ(38px);
+}
+
+body.v2-mode[data-page="table-game"] .dreidel-handle {
+  position: absolute;
+  z-index: 3;
+  top: -11px;
+  left: 27px;
+  width: 22px;
+  height: 23px;
+  border: 1px solid rgba(255, 233, 178, .8);
+  border-radius: 7px 7px 4px 4px;
+  background: linear-gradient(90deg, #694626, #f0c46c 38%, #ab752f 80%, #573a28);
+  box-shadow: inset 0 2px 3px rgba(255, 245, 207, .62), 0 2px 4px rgba(0, 0, 0, .44);
+  transform: translateZ(2px);
+}
+
+body.v2-mode[data-page="table-game"] .dreidel-finial {
+  position: absolute;
+  z-index: 4;
+  top: -24px;
+  left: 34px;
+  width: 9px;
+  height: 17px;
+  border-radius: 50% 50% 3px 3px;
+  background: linear-gradient(90deg, #a36c2e, #fff0be 48%, #95622a);
+  transform: translateZ(2px);
+}
+
+body.v2-mode[data-page="table-game"] .dreidel-point {
+  position: absolute;
+  top: 68px;
+  left: 18px;
+  width: 40px;
+  height: 48px;
+  background: linear-gradient(90deg, #704a2a, #f4cf7b 42%, #9c692d 78%, #503728);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  filter: drop-shadow(0 3px 0 rgba(255, 224, 153, .35));
+  transform: translateZ(1px);
+}
+
+body.v2-mode[data-page="table-game"] .dreidel-model.dreidel-spinning {
+  animation: dreidel-tumble 1.4s cubic-bezier(.15, .78, .2, 1) both;
+}
+
+@keyframes dreidel-tumble {
+  0% { transform: translateY(0) rotateX(-18deg) rotateY(27deg); }
+  18% { transform: translateY(-35px) rotateX(100deg) rotateY(390deg); }
+  54% { transform: translateY(-48px) rotateX(470deg) rotateY(970deg); }
+  78% { transform: translateY(-16px) rotateX(680deg) rotateY(1280deg); }
+  100% { transform: translateY(0) rotateX(702deg) rotateY(1467deg); }
+}
+
+body.v2-mode[data-page="table-game"] .dreidel-arena-caption {
+  position: absolute;
+  right: 15px;
+  bottom: 13px;
+  color: rgba(224, 214, 255, .56);
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .2em;
+}
+
+body.v2-mode[data-page="table-game"] .dreidel-pot {
+  align-items: center;
+  gap: 14px;
+  margin: 15px auto 21px;
+  width: fit-content;
+  min-width: 180px;
+  padding: 8px 19px;
+  border: 1px solid rgba(242, 205, 132, .22);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(40, 35, 52, .88), rgba(14, 20, 34, .94));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 8px 22px rgba(0, 0, 0, .25);
+}
+
+body.v2-mode[data-page="table-game"] .dreidel-pot strong {
+  color: #ffe4a0;
+  font-size: 43px;
+  text-shadow: 0 0 17px rgba(255, 197, 92, .35);
+}
+
+body.v2-mode[data-page="table-game"] .dreidel-pot small {
+  max-width: 50px;
+  line-height: 1.25;
+}
+
+body.v2-mode[data-page="table-game"] .dreidel-coin-stack {
+  position: relative;
+  display: inline-block;
+  width: 42px;
+  height: 38px;
+  filter: drop-shadow(0 7px 4px rgba(0, 0, 0, .4));
+}
+
+body.v2-mode[data-page="table-game"] .dreidel-coin-stack i {
+  position: absolute;
+  left: 5px;
+  width: 31px;
+  height: 11px;
+  border: 1px solid #fff0b0;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #fff0a5, #e1a735 62%, #9b6224);
+  box-shadow: 0 2px 0 #78502b, inset 0 1px 2px rgba(255, 255, 255, .8);
+}
+
+body.v2-mode[data-page="table-game"] .dreidel-coin-stack i:nth-child(1) { top: 20px; }
+body.v2-mode[data-page="table-game"] .dreidel-coin-stack i:nth-child(2) { top: 14px; }
+body.v2-mode[data-page="table-game"] .dreidel-coin-stack i:nth-child(3) { top: 8px; }
+body.v2-mode[data-page="table-game"] .dreidel-coin-stack i:nth-child(4) { top: 2px; }
+
+body.v2-mode[data-page="table-game"] .dreidel-spin-button {
+  min-height: 56px;
+  border: 1px solid rgba(255, 230, 169, .46);
+  background: linear-gradient(100deg, #f5ce75, #da9b52 55%, #c27960);
+  color: #261b23;
+  box-shadow: 0 8px 24px rgba(214, 148, 79, .22), inset 0 1px 0 rgba(255, 245, 204, .58);
+  font-weight: 800;
+}
+
+body.v2-mode[data-page="table-game"] .dreidel-spin-button:not(:disabled):hover {
+  filter: brightness(1.12);
+  transform: translateY(-2px);
+}
+
+body.v2-mode[data-page="table-game"] .dreidel-token-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #ffe6aa;
+}
+
+@media (max-width: 760px) {
+  body.v2-mode[data-page="table-game"] .chess-board-frame {
+    transform: rotateX(4deg);
+  }
+
+  body.v2-mode[data-page="table-game"] .chess-board-frame:hover {
+    transform: rotateX(2deg);
+  }
+
+  body.v2-mode[data-page="table-game"] .dreidel-arena {
+    height: 230px;
+  }
+}

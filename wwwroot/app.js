@@ -17,6 +17,7 @@ let selectedChessSquare = null;
 let pollingTimer = null;
 let currentRoom = null;
 let pollInProgress = false;
+let dreidelSpinInProgress = false;
 let lastSnapshotSignature = null;
 let previousRoomSnapshot = null;
 let toastTimer = null;
@@ -753,10 +754,12 @@ function renderChessBoard(snapshot) {
     const square = `${String.fromCharCode(97 + column)}${8 - row}`;
     const checkedKing = snapshot.isCheck && piece === (snapshot.turnColor === "White" ? "K" : "k");
     const colorClass = (row + column) % 2 === 0 ? "chess-square-light" : "chess-square-dark";
+    const pieceClass = piece === piece.toUpperCase() ? "chess-piece-white" : "chess-piece-black";
+    const isArrivalSquare = lastSquares[1] === square;
     const canSelect = snapshot.status === "Playing" && snapshot.isMyTurn;
-    squares.push(`<button type="button" class="chess-square ${colorClass} ${selectedChessSquare === square ? "chess-square-selected" : ""} ${lastSquares.includes(square) ? "chess-square-last-move" : ""} ${checkedKing ? "chess-square-check" : ""}" data-action="chess-square" data-square="${square}" data-piece="${piece}" aria-label="${square}${piece === "." ? "" : ` ${symbols[piece]}`}" ${canSelect ? "" : "disabled"}>${piece === "." ? "" : `<span class="chess-piece ${piece === piece.toUpperCase() ? "chess-piece-white" : "chess-piece-black"}">${symbols[piece]}</span>`}<span class="chess-coordinate">${square}</span></button>`);
+    squares.push(`<button type="button" class="chess-square ${colorClass} ${selectedChessSquare === square ? "chess-square-selected" : ""} ${lastSquares.includes(square) ? "chess-square-last-move" : ""} ${checkedKing ? "chess-square-check" : ""} ${isArrivalSquare ? "chess-square-piece-arrival" : ""}" data-action="chess-square" data-square="${square}" data-piece="${piece}" aria-label="${square}${piece === "." ? "" : ` ${symbols[piece]}`}" ${canSelect ? "" : "disabled"}>${piece === "." ? "" : `<span class="chess-piece ${pieceClass}"><span class="chess-piece-glyph">${symbols[piece]}</span></span>`}<span class="chess-coordinate">${square}</span></button>`);
   }
-  return `<div class="chess-board" role="grid" aria-label="Chess board">${squares.join("")}</div>`;
+  return `<div class="chess-table-scene"><div class="chess-board-frame"><div class="chess-board" role="grid" aria-label="Three-dimensional Chess board">${squares.join("")}</div></div></div>`;
 }
 
 function renderTableGame(snapshot, room) {
@@ -793,7 +796,7 @@ function renderTableGame(snapshot, room) {
           <aside class="table-game-panel table-room-card">
             <span class="card-kicker">SHARE WITH YOUR CREW</span>
             <strong class="table-room-pin">${escapeHtml(snapshot.pin)}</strong>
-            <p>${chess ? "Chess is a head-to-head game." : "Dreidel supports up to 12 players."} Everyone joins with the PIN on the home page.</p>
+            <p>${chess ? `Chess is head-to-head: ${players.length} of 2 seats filled.` : "Dreidel supports up to 12 players."} Everyone joins with the PIN on the home page.</p>
             <button class="secondary-btn" data-action="copy-table-invite">Copy game link</button>
             ${isHost ? `<button class="primary-btn" data-action="start-table-game" ${players.length < 2 ? "disabled" : ""}>Start ${title} <span aria-hidden="true">→</span></button>` : ""}
           </aside>
@@ -827,7 +830,26 @@ function renderTableGame(snapshot, room) {
         <div class="dreidel-layout">
           <section class="table-game-panel dreidel-play-panel">
             <span class="card-kicker">THE POT</span>
-            <div class="dreidel-pot" aria-live="polite"><span aria-hidden="true">🪙</span><strong>${snapshot.pot}</strong><small>${snapshot.pot === 1 ? "token" : "tokens"}</small></div>
+            <div class="dreidel-arena" aria-label="Three-dimensional dreidel game table">
+              <span class="dreidel-table-light" aria-hidden="true"></span>
+              <span class="dreidel-ground-shadow" aria-hidden="true"></span>
+              <div class="dreidel-model" aria-hidden="true">
+                <span class="dreidel-finial"></span>
+                <span class="dreidel-handle"></span>
+                <span class="dreidel-face dreidel-face-front">נ</span>
+                <span class="dreidel-face dreidel-face-right">ג</span>
+                <span class="dreidel-face dreidel-face-back">ה</span>
+                <span class="dreidel-face dreidel-face-left">ש</span>
+                <span class="dreidel-face dreidel-face-top">✦</span>
+                <span class="dreidel-point"></span>
+              </div>
+              <span class="dreidel-arena-caption">THE POT IS IN PLAY</span>
+            </div>
+            <div class="dreidel-pot" aria-live="polite">
+              <span class="dreidel-coin-stack" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+              <strong>${snapshot.pot}</strong>
+              <small>${snapshot.pot === 1 ? "token" : "tokens"} in the pot</small>
+            </div>
             <div class="dreidel-turn">
               <p>${snapshot.isMyTurn ? "It’s your turn!" : `${escapeHtml(snapshot.currentTurnPlayer || "A player")} is spinning`}</p>
               ${snapshot.lastSpin ? `<div class="dreidel-last-spin"><span class="dreidel-spin-icon" aria-hidden="true">ס</span><strong>${escapeHtml(snapshot.lastSpin)}</strong><small>${dreidelMeaning(snapshot.lastSpin)}</small></div>` : `<p class="table-rules-note">Spin the dreidel when it’s your turn. The result is random and the pot updates for everyone.</p>`}
@@ -892,7 +914,7 @@ function snapshotTransition(previous, snapshot, mode) {
 }
 
 async function refreshRoom() {
-  if (!currentRoom || pollInProgress) return;
+  if (!currentRoom || pollInProgress || dreidelSpinInProgress) return;
   pollInProgress = true;
   const { type, room } = currentRoom;
   try {
@@ -1051,14 +1073,23 @@ document.addEventListener("click", async event => {
     const room = readSession("paradox-table-player");
     if (!room) return;
     actionButton.disabled = true;
+    dreidelSpinInProgress = true;
+    app.querySelector(".dreidel-model")?.classList.add("dreidel-spinning");
     try {
-      await post(`/api/table-games/${encodeURIComponent(room.pin)}/spin`, undefined,
-        { "X-Player-Id": room.playerId });
-      await refreshRoom();
+      await Promise.all([
+        post(`/api/table-games/${encodeURIComponent(room.pin)}/spin`, undefined,
+          { "X-Player-Id": room.playerId }),
+        new Promise(resolve => setTimeout(resolve,
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 1450))
+      ]);
     } catch (error) {
       actionButton.disabled = false;
       notify(error.message);
+      return;
+    } finally {
+      dreidelSpinInProgress = false;
     }
+    await refreshRoom();
     return;
   }
   if (action === "chess-square") {

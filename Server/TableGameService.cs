@@ -40,6 +40,7 @@ internal interface ITableGameService
 internal sealed class TableGameService : ITableGameService
 {
     private const int InitialDreidelTokens = 10;
+    private const int MaximumChessPlayers = 2;
     private const int MaximumDreidelPlayers = 12;
     private readonly object _gate = new();
     private readonly Dictionary<string, TableGame> _games = new(StringComparer.Ordinal);
@@ -88,7 +89,7 @@ internal sealed class TableGameService : ITableGameService
                 return new(TableGameActionStatus.NotFound, null, "That game PIN was not found.");
             if (game.Status != TableGameStatus.Lobby)
                 return new(TableGameActionStatus.Conflict, null, "This game has already started.");
-            var playerLimit = game.GameType == TableGameType.Chess ? 2 : MaximumDreidelPlayers;
+            var playerLimit = game.GameType == TableGameType.Chess ? MaximumChessPlayers : MaximumDreidelPlayers;
             if (game.Players.Count >= playerLimit)
                 return new(TableGameActionStatus.Conflict, null, "This game is full.");
             if (game.Players.Values.Any(player =>
